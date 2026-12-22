@@ -1,0 +1,116 @@
+{
+  "entities": {
+    "AlcoveUser": {
+      "title": "AlcoveUser",
+      "description": "Registered Alcove member profile linked to a verified Google Auth UID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the member." },
+        "email": { "type": "string", "description": "Claimed @alcovemail.com address (lowercase)." },
+        "handle": { "type": "string", "description": "Normalized username handle before @alcovemail.com." },
+        "displayName": { "type": "string", "description": "Member display name shown on sent mail." },
+        "authEmail": { "type": "string", "description": "Private verified Google account email." },
+        "role": { "type": "string", "enum": ["ADMIN", "MEMBER"], "description": "Member role." },
+        "active": { "type": "boolean", "description": "False when suspended by an administrator." },
+        "avatarColorIndex": { "type": "integer", "description": "Palette index 0..5 for avatar monogram." },
+        "invitedByCode": { "type": "string", "description": "Optional invite code redeemed during onboarding." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "email", "handle", "displayName", "authEmail", "role", "active", "avatarColorIndex", "createdAt", "updatedAt"]
+    },
+    "DirectoryEntry": {
+      "title": "DirectoryEntry",
+      "description": "Non-PII @alcovemail.com handle lookup entry used for uniqueness and recipient routing.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "description": "Firebase Auth UID owning this handle." },
+        "handle": { "type": "string", "description": "Normalized handle matching document ID." },
+        "email": { "type": "string", "description": "Full @alcovemail.com address." },
+        "displayName": { "type": "string", "description": "Public member display name." },
+        "avatarColorIndex": { "type": "integer", "description": "Palette index 0..5." },
+        "active": { "type": "boolean", "description": "Whether the mailbox accepts new messages." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["ownerUid", "handle", "email", "displayName", "avatarColorIndex", "active", "createdAt", "updatedAt"]
+    },
+    "InviteCode": {
+      "title": "InviteCode",
+      "description": "Admin-generated invitation code required to claim an @alcovemail.com mailbox.",
+      "type": "object",
+      "properties": {
+        "note": { "type": "string", "description": "Optional label or recipient note." },
+        "suggestedHandle": { "type": "string", "description": "Optional pre-suggested handle." },
+        "maxUses": { "type": "integer", "description": "-1 for unlimited or positive integer limit." },
+        "usedCount": { "type": "integer", "description": "Number of times redeemed." },
+        "revoked": { "type": "boolean", "description": "True if revoked by an administrator." },
+        "expiresAt": { "type": "string", "format": "date-time", "description": "Optional expiration timestamp." },
+        "createdByUid": { "type": "string", "description": "UID of admin who created this invite." },
+        "createdByEmail": { "type": "string", "description": "Alcove email of admin creator." },
+        "lastUsedByEmail": { "type": "string", "description": "Last @alcovemail.com address that redeemed this code." },
+        "lastUsedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last redemption." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["note", "suggestedHandle", "maxUses", "usedCount", "revoked", "createdByUid", "createdByEmail", "createdAt", "updatedAt"]
+    },
+    "MailMessage": {
+      "title": "MailMessage",
+      "description": "Isolated mailbox copy of a message owned by a single Alcove user.",
+      "type": "object",
+      "properties": {
+        "threadId": { "type": "string", "description": "Conversation thread identifier." },
+        "ownerUid": { "type": "string", "description": "Mailbox owner UID." },
+        "ownerEmail": { "type": "string", "description": "Mailbox owner @alcovemail.com address." },
+        "senderUid": { "type": "string", "description": "Authenticated sender UID." },
+        "senderEmail": { "type": "string", "description": "Sender @alcovemail.com address." },
+        "senderName": { "type": "string", "description": "Sender display name." },
+        "recipientEmails": { "type": "string", "description": "Comma-separated To addresses." },
+        "ccEmails": { "type": "string", "description": "Comma-separated Cc addresses." },
+        "subject": { "type": "string", "description": "Message subject line." },
+        "body": { "type": "string", "description": "Plain-text message body." },
+        "snippet": { "type": "string", "description": "Short preview snippet." },
+        "folder": { "type": "string", "enum": ["INBOX", "SENT", "DRAFTS", "ARCHIVE", "TRASH"], "description": "Mailbox folder." },
+        "read": { "type": "boolean", "description": "Whether message has been read." },
+        "starred": { "type": "boolean", "description": "Whether message is starred." },
+        "attachmentName": { "type": "string", "description": "Optional attached file label." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["threadId", "ownerUid", "ownerEmail", "senderUid", "senderEmail", "senderName", "recipientEmails", "ccEmails", "subject", "body", "snippet", "folder", "read", "starred", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Explicit admin allowlist entry keyed by UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Admin Firebase Auth UID." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["uid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "AdminRecord" },
+      "description": "Admin role documents keyed by Firebase Auth UID."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "AlcoveUser" },
+      "description": "Private Alcove member profiles scoped to owner or admin."
+    },
+    "/directory/{handle}": {
+      "schema": { "$ref": "DirectoryEntry" },
+      "description": "Non-PII @alcovemail.com handle directory for uniqueness and mail routing."
+    },
+    "/invites/{code}": {
+      "schema": { "$ref": "InviteCode" },
+      "description": "Shared invite codes created by admins and redeemed during signup."
+    },
+    "/mailboxes/{userId}/messages/{messageId}": {
+      "schema": { "$ref": "MailMessage" },
+      "description": "Per-user isolated mailbox copies of emails and drafts."
+    }
+  }
+}

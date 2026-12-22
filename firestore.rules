@@ -1,0 +1,288 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidHandle(handle) {
+      return handle is string &&
+             handle.size() >= 2 &&
+             handle.size() <= 32 &&
+             handle.matches('^[a-z0-9][a-z0-9._-]{0,30}[a-z0-9]$');
+    }
+
+    function isValidAlcoveEmail(email) {
+      return email is string &&
+             email.size() >= 16 &&
+             email.size() <= 48 &&
+             email.matches('^[a-z0-9][a-z0-9._-]{0,30}[a-z0-9]@alcovemail\\.com$');
+    }
+
+    function isBootstrapAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'curranputney223@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidAlcoveUser(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             isValidAlcoveEmail(data.email) &&
+             isValidHandle(data.handle) &&
+             data.email == data.handle + '@alcovemail.com' &&
+             data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60 &&
+             data.authEmail is string && data.authEmail.size() >= 3 && data.authEmail.size() <= 120 &&
+             data.role in ['ADMIN', 'MEMBER'] &&
+             data.active is bool &&
+             data.avatarColorIndex is int && data.avatarColorIndex >= 0 && data.avatarColorIndex <= 5 &&
+             (!('invitedByCode' in data) || data.invitedByCode == null || (data.invitedByCode is string && data.invitedByCode.size() >= 4 && data.invitedByCode.size() <= 24)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDirectoryEntry(data, handle) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             isValidHandle(handle) &&
+             data.handle == handle &&
+             isValidAlcoveEmail(data.email) &&
+             data.email == handle + '@alcovemail.com' &&
+             data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60 &&
+             data.avatarColorIndex is int && data.avatarColorIndex >= 0 && data.avatarColorIndex <= 5 &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidInvite(data) {
+      return data.note is string && data.note.size() <= 80 &&
+             data.suggestedHandle is string && data.suggestedHandle.size() <= 32 &&
+             data.maxUses is int && (data.maxUses == -1 || (data.maxUses >= 1 && data.maxUses <= 500)) &&
+             data.usedCount is int && data.usedCount >= 0 &&
+             (data.maxUses == -1 || data.usedCount <= data.maxUses) &&
+             data.revoked is bool &&
+             (!('expiresAt' in data) || data.expiresAt == null || data.expiresAt is timestamp) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.createdByEmail is string && data.createdByEmail.size() <= 64 &&
+             (!('lastUsedByEmail' in data) || data.lastUsedByEmail == null || isValidAlcoveEmail(data.lastUsedByEmail)) &&
+             (!('lastUsedAt' in data) || data.lastUsedAt == null || isValidTimestamp(data.lastUsedAt)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMessage(data, ownerUid) {
+      return data.threadId is string && data.threadId.size() >= 1 && data.threadId.size() <= 128 &&
+             data.ownerUid is string && data.ownerUid == ownerUid &&
+             data.ownerEmail is string && data.ownerEmail.size() <= 64 &&
+             data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+             data.senderEmail is string && data.senderEmail.size() <= 64 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+             data.recipientEmails is string && data.recipientEmails.size() <= 500 &&
+             data.ccEmails is string && data.ccEmails.size() <= 500 &&
+             data.subject is string && data.subject.size() <= 240 &&
+             data.body is string && data.body.size() <= 50000 &&
+             data.snippet is string && data.snippet.size() <= 200 &&
+             data.folder in ['INBOX', 'SENT', 'DRAFTS', 'ARCHIVE', 'TRASH'] &&
+             data.read is bool &&
+             data.starred is bool &&
+             (!('attachmentName' in data) || data.attachmentName == null || (data.attachmentName is string && data.attachmentName.size() <= 160)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isInviteRedeemable(code) {
+      let inv = get(/databases/$(database)/documents/invites/$(code)).data;
+      return exists(/databases/$(database)/documents/invites/$(code)) &&
+             inv.revoked == false &&
+             (inv.maxUses == -1 || inv.usedCount < inv.maxUses) &&
+             (!('expiresAt' in inv) || inv.expiresAt == null || inv.expiresAt > request.time);
+    }
+
+    // --- /admins/{adminUid} ---
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(adminUid);
+    }
+
+    // --- /users/{userId} ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().keys().hasAll(['userId', 'email', 'handle', 'displayName', 'authEmail', 'role', 'active', 'avatarColorIndex', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'handle', 'displayName', 'authEmail', 'role', 'active', 'avatarColorIndex', 'invitedByCode', 'createdAt', 'updatedAt']) &&
+                       isValidAlcoveUser(incoming(), userId) &&
+                       incoming().authEmail == request.auth.token.email &&
+                       incoming().active == true &&
+                       (
+                         (isBootstrapAdmin() && incoming().role == 'ADMIN') ||
+                         (
+                           incoming().role == 'MEMBER' &&
+                           'invitedByCode' in incoming() &&
+                           incoming().invitedByCode is string &&
+                           isInviteRedeemable(incoming().invitedByCode)
+                         )
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidAlcoveUser(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().email == existing().email &&
+                       incoming().handle == existing().handle &&
+                       incoming().authEmail == existing().authEmail &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (isOwner(userId) &&
+                          incoming().role == existing().role &&
+                          incoming().active == existing().active &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])) ||
+                         (isAdmin() &&
+                          incoming().role == existing().role &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'active', 'updatedAt']))
+                       );
+
+      allow delete: if false;
+    }
+
+    // --- /directory/{handle} (non-PII @alcovemail.com routing directory) ---
+    match /directory/{handle} {
+      allow get: if isSignedIn() && isValidHandle(handle);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidHandle(handle) &&
+                       incoming().keys().hasAll(['ownerUid', 'handle', 'email', 'displayName', 'avatarColorIndex', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerUid', 'handle', 'email', 'displayName', 'avatarColorIndex', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidDirectoryEntry(incoming(), handle) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().active == true &&
+                       getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.email == incoming().email;
+
+      allow update: if isSignedIn() &&
+                       isValidHandle(handle) &&
+                       isValidDirectoryEntry(incoming(), handle) &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().handle == existing().handle &&
+                       incoming().email == existing().email &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (request.auth.uid == existing().ownerUid &&
+                          incoming().active == existing().active &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])) ||
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'active', 'updatedAt']))
+                       );
+
+      allow delete: if isAdmin() && isValidHandle(handle);
+    }
+
+    // --- /invites/{code} ---
+    match /invites/{code} {
+      allow get: if isSignedIn() && isValidId(code);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(code) &&
+                       incoming().keys().hasAll(['note', 'suggestedHandle', 'maxUses', 'usedCount', 'revoked', 'createdByUid', 'createdByEmail', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['note', 'suggestedHandle', 'maxUses', 'usedCount', 'revoked', 'expiresAt', 'createdByUid', 'createdByEmail', 'lastUsedByEmail', 'lastUsedAt', 'createdAt', 'updatedAt']) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().usedCount == 0 &&
+                       incoming().revoked == false &&
+                       isValidInvite(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(code) &&
+                       isValidInvite(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdByEmail == existing().createdByEmail &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['note', 'revoked', 'updatedAt'])) ||
+                         (
+                           existing().revoked == false &&
+                           (existing().maxUses == -1 || existing().usedCount < existing().maxUses) &&
+                           (!('expiresAt' in existing()) || existing().expiresAt == null || existing().expiresAt > request.time) &&
+                           incoming().usedCount == existing().usedCount + 1 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'lastUsedByEmail', 'lastUsedAt', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(code);
+    }
+
+    // --- /mailboxes/{userId}/messages/{messageId} ---
+    match /mailboxes/{userId}/messages/{messageId} {
+      allow get: if isOwner(userId) && isValidId(messageId);
+      allow list: if isOwner(userId);
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidId(messageId) &&
+                       incoming().keys().hasAll(['threadId', 'ownerUid', 'ownerEmail', 'senderUid', 'senderEmail', 'senderName', 'recipientEmails', 'ccEmails', 'subject', 'body', 'snippet', 'folder', 'read', 'starred', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['threadId', 'ownerUid', 'ownerEmail', 'senderUid', 'senderEmail', 'senderName', 'recipientEmails', 'ccEmails', 'subject', 'body', 'snippet', 'folder', 'read', 'starred', 'attachmentName', 'createdAt', 'updatedAt']) &&
+                       isValidMessage(incoming(), userId) &&
+                       incoming().senderUid == request.auth.uid &&
+                       (
+                         (userId == request.auth.uid && incoming().folder in ['SENT', 'DRAFTS', 'INBOX']) ||
+                         (
+                           incoming().folder == 'INBOX' &&
+                           incoming().read == false &&
+                           incoming().starred == false &&
+                           exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+                           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.active == true
+                         )
+                       );
+
+      allow update: if isOwner(userId) &&
+                       isValidId(messageId) &&
+                       isValidMessage(incoming(), userId) &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().ownerEmail == existing().ownerEmail &&
+                       incoming().senderUid == existing().senderUid &&
+                       incoming().senderEmail == existing().senderEmail &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (existing().folder == 'DRAFTS' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['folder', 'read', 'starred', 'recipientEmails', 'ccEmails', 'subject', 'body', 'snippet', 'attachmentName', 'updatedAt'])) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['folder', 'read', 'starred', 'updatedAt'])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(messageId);
+    }
+  }
+}

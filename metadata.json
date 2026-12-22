@@ -1,0 +1,6 @@
+{
+  "name": "Alcove",
+  "description": "Minimalist invite-only private email app with @alcovemail.com addresses and an admin invite console.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
